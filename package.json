@@ -1,0 +1,1 @@
+{"dependencies":{"genlayer-js":"^2.2.1","viem":"^2.58.13"},"description":"SemVer Bond — API providers lock GEN behind a semantic-versioning promise; LLM validators adjudicate breaking-change challenges on GenLayer.","license":"MIT","name":"semver-bond-genlayer","type":"module","version":"1.0.0"}

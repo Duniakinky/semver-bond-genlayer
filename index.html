@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SemVer Bond — API providers put GEN behind their versioning promise</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 760px; padding: 0 1rem; line-height: 1.55; }
+  code { background: #f0f0f0; padding: 0 .3em; border-radius: 4px; word-break: break-all; }
+  .card { border: 1px solid #ddd; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  button { padding: .5rem 1rem; border-radius: 8px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #fafafa; padding: .8rem; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>SemVer Bond</h1>
+<p>API providers lock a GEN bond behind a semantic-versioning promise:
+<em>no breaking changes in minor or patch releases</em>. Any consumer can
+challenge a release with a stake; the Intelligent Contract fetches the old
+and new public API docs itself, LLM validators classify the change against a
+frozen breaking-change definition, and a proven breach slashes the bond to
+the challenger. A failed challenge forfeits its stake into the bond.</p>
+
+<div class="card">
+  <p>Contract (GenLayer Studio testnet, chain 61999):<br>
+  <code id="addr">CONTRACT_ADDRESS</code></p>
+  <p><a id="explorer" href="#">View on GenLayer Explorer</a> ·
+     <a href="https://github.com/Duniakinky/semver-bond-genlayer">Source on GitHub</a></p>
+  <button id="load">Load live bond state</button>
+  <pre id="out">Press the button to read the contract live from Studio RPC.</pre>
+</div>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/genlayer-js@2.2.1';
+import { studionet } from 'https://esm.sh/genlayer-js@2.2.1/chains';
+
+const ADDRESS = 'CONTRACT_ADDRESS';
+document.getElementById('explorer').href =
+  'https://explorer-studio.genlayer.com/address/' + ADDRESS;
+
+document.getElementById('load').onclick = async () => {
+  const out = document.getElementById('out');
+  out.textContent = 'Reading contract…';
+  try {
+    const client = createClient({ chain: studionet });
+    const bonds = await client.readContract({ address: ADDRESS, functionName: 'get_bond_count', args: [] });
+    const challenges = await client.readContract({ address: ADDRESS, functionName: 'get_challenge_count', args: [] });
+    let text = `bonds: ${bonds}\nchallenges: ${challenges}\n`;
+    for (let i = 0n; i < BigInt(bonds); i++) {
+      text += `\nbond ${i}: ` + await client.readContract({ address: ADDRESS, functionName: 'get_bond', args: [i] });
+    }
+    for (let i = 0n; i < BigInt(challenges); i++) {
+      text += `\nchallenge ${i}: ` + await client.readContract({ address: ADDRESS, functionName: 'get_challenge', args: [i] });
+    }
+    out.textContent = text;
+  } catch (e) {
+    out.textContent = 'Read failed: ' + e.message;
+  }
+};
+</script>
+</body>
+</html>

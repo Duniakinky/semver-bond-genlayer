@@ -37,7 +37,12 @@ async function write(client, functionName, args, value = 0n) {
     fees: { distribution: estimate.distribution, feeValue: estimate.feeValue },
   });
   console.log(functionName, 'tx:', txId);
-  const tx = await client.waitForFinalization({ hash: txId });
+  let tx;
+  for (let i = 0; i < 80; i++) {
+    tx = await client.getTransaction({ hash: txId });
+    if (tx.statusName === 'FINALIZED') break;
+    await new Promise(r => setTimeout(r, 15000));
+  }
   console.log(functionName, 'status:', tx.txExecutionResultName, 'successful:', isSuccessful(tx));
   if (!isSuccessful(tx)) throw new Error(functionName + ' failed');
   return txId;

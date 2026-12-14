@@ -35,8 +35,8 @@ monitoring and not a changelog notifier.
 
 ## Live deployment (GenLayer Studio testnet, chain 61999)
 
-- Contract: `CONTRACT_ADDRESS`
-- Explorer: https://explorer-studio.genlayer.com/address/CONTRACT_ADDRESS
+- Contract: `0x1bef21A35ECb8dA3770A5730a6a49920Ae53FB65`
+- Explorer: https://explorer-studio.genlayer.com/address/0x1bef21A35ECb8dA3770A5730a6a49920Ae53FB65
 - Dashboard: https://duniakinky.github.io/semver-bond-genlayer/
 
 Demo transactions (provider and challenger are separate wallets; the API docs
@@ -44,10 +44,11 @@ are public fixtures in [`fixtures/`](fixtures/) so the demo is reproducible):
 
 | Step | Result | Tx |
 |---|---|---|
-| Open 0.1 GEN bond, 25% slash | bond #0 OPEN | `TX_OPEN` |
-| Challenge v1.3.0 (additive) | ADDITIVE, stake forfeited into bond | `TX_ADDITIVE` |
-| Challenge v1.4.0 (breaking) | BREAKING, stake + slash paid to challenger | `TX_BREAKING` |
-| Close bond after lock | remainder withdrawn | `TX_CLOSE` |
+| Deploy | FINALIZED, successful | `0xf6d6192c4031b1952094ed797f702f44440e4636c0c11565df2d62316e6f1012` |
+| Open 0.1 GEN bond, 25% slash | bond #0 OPEN, 0.1 GEN | `0x220d065494068d71d4422818e353b66e84db61213e98000000c61acdb15f914d` |
+| Challenge v1.3.0, 0.01 GEN stake | ADDITIVE, payout 0, stake forfeited, bond 0.11 GEN | `0x29ddbaf072cce4e207b3625ab50085b972e48afca109415bdd1dae14b58eaa1e` |
+| Challenge v1.4.0, 0.01 GEN stake | BREAKING, payout 0.0375 GEN (stake + 25% slash), bond 0.0825 GEN | `0x0961e9ddff4c606e829ec3a2d33721c8e51507727a9c3559d20ea6a27c92cf88` |
+| Close bond after lock | CLOSED, 0.0825 GEN remainder withdrawn | `0x836f7b218c0fa1d4bbfd9a896f89f2fa2725dc09eb00832f8a7d41a969752342` |
 
 ## Run it yourself
 

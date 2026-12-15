@@ -13,20 +13,26 @@ releases* — and anyone can challenge a release against the public docs.
 1. **Provider opens a bond** (`open_bond`, payable): API name, the promise,
    slash percentage (bps), current major version, lock duration. The GEN is
    held by the contract; the provider cannot withdraw until the lock expires.
-2. **Consumer challenges a release** (`challenge`, payable stake): old docs
-   URL, new docs URL, release version. Major releases are exempt by design.
-3. **Validators adjudicate**: the contract fetches *both* documents itself
+2. **Provider registers authenticated release records** (`register_release`,
+   provider-only, immutable per version): version + docs snapshot URL +
+   sha256 of the snapshot, for the bonded API.
+3. **Consumer challenges a release** (`challenge`, payable stake): old/new
+   versions and docs URLs. Before any classification, both snapshots and
+   the target version must match the provider's registered records —
+   unrelated or unregistered docs revert with no slash and no payout.
+   Major releases are exempt by design.
+4. **Validators adjudicate**: the contract fetches *both* documents itself
    (`gl.nondet.web.render`) and LLM validators classify the change against a
    breaking-change definition frozen in the contract — field removed/renamed,
    type changed, endpoint removed, auth scheme changed, required parameter
    added. Leader and validators must agree on the classification token
    (custom equivalence via `gl.vm.run_nondet_unsafe`).
-4. **Settlement is automatic**:
+5. **Settlement is automatic**:
    - `BREAKING` in a non-major release → the bond is slashed and the
      challenger is paid stake + slash.
    - `ADDITIVE` / `DEPRECATION_ONLY` / `DOCS_ONLY` → the challenge fails and
      the stake is forfeited into the bond (anti-spam).
-5. **Provider closes** (`close_bond`) after the lock and withdraws what remains.
+6. **Provider closes** (`close_bond`) after the lock and withdraws what remains.
 
 Other agents/contracts can read `get_bond(id)` before subscribing to an API:
 the bond is a composable, on-chain measure of a provider's skin in the game.
@@ -34,6 +40,28 @@ This is compensation for a broken versioning promise — not uptime/SLA
 monitoring and not a changelog notifier.
 
 ## Live deployment (GenLayer Studio testnet, chain 61999)
+
+### v2 — authenticated release binding (current)
+
+- Contract: `0xD8AbF772CF53DA7735941F8C448c7e3EDBF16eE0`
+- Explorer: https://explorer-studio.genlayer.com/address/0xD8AbF772CF53DA7735941F8C448c7e3EDBF16eE0
+- Deploy: `0x14db49d66c9f30e1b346148c9ba4726b662b0067bfcfda4acab8acc5806d6fd7`
+
+v1 let a challenger point at any docs: correctly-classified BREAKING docs
+from an unrelated API could slash a compliant provider's bond (reproduced
+live, tx `0xd64e784e01006111f9ea58f47699ecd935703a6e9906e336af3686fe1bbaf795`).
+v2 requires both snapshots and the target version to match provider-registered
+release records before classification; unbound challenges revert.
+
+| Step | Result | Tx |
+|---|---|---|
+| Open 0.1 GEN InvoiceHub bond, major 2, 25% slash | bond #0 OPEN | `0xf3b6cdae531dbc929c813ae3ad195780e869b08bab352bdde4ae9e8337431d43` |
+| Register records 2.0.0 / 2.1.0 / 2.2.0 | immutable, provider-only | `0x356e36b22eca39fbaba3e9fcde11ff3c00dee7336d0579a61d455fb5b1612fc2`, `0xe48cf1c51d42ab57ab6e17e80fbe76e73ac92d361695252aa19a4c48b44ab053`, `0x63e1eb5b19538f85710a2da43708e675ec583442a63eaf72408e889a15df8438` |
+| Attack: unrelated WeatherKit breaking docs, major 2 | reverted before classification, bond intact 0.1 GEN, challenger unchanged | — (fee-estimation revert) |
+| Bound additive 2.1.0 challenge | ADDITIVE, payout 0, no false slash, bond 0.11 GEN | `0x96cf7f8da5e5095635deacb5560c6e261eadfba1a1123269e43a97fe046332d2` |
+| Bound breaking 2.2.0 challenge | BREAKING, payout 0.0375 GEN, bond 0.0825 GEN | `0xb17ce0dc58905b1591f2b996e0309a2d8db9e7adee25a89dc1428630fd704d85` |
+
+### v1 (superseded)
 
 - Contract: `0x1bef21A35ECb8dA3770A5730a6a49920Ae53FB65`
 - Explorer: https://explorer-studio.genlayer.com/address/0x1bef21A35ECb8dA3770A5730a6a49920Ae53FB65

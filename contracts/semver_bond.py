@@ -19,6 +19,16 @@ from datetime import datetime, timezone
 #   ADDITIVE / DEPRECATION_ONLY / DOCS_ONLY -> challenge fails and the
 #       challenger's stake is forfeited into the bond (anti-spam).
 #
+# Authenticated release binding (v2, steward fix): before any classification,
+# BOTH snapshots and the target version must match release records the bond's
+# provider registered on-chain for that bonded API (register_release, provider
+# only, immutable per version: version + docs URL + sha256 of the snapshot).
+# A challenge pointing at unrelated docs, an unregistered version, or a URL
+# that differs from the registered snapshot reverts before classification:
+# no slash, no payout, stake never leaves the challenger. This closes the
+# v1 hole where correctly-classified BREAKING docs from a different API could
+# slash a compliant provider's bond.
+#
 # The provider can only withdraw the remaining bond after the lock expires.
 # Other contracts/agents can read get_bond() before subscribing to an API:
 # the bond is a composable, on-chain measure of a provider's skin in the
@@ -53,8 +63,18 @@ class Bond:
     breaches: u256
 
 
+@allow_storage
+@dataclass
+class ReleaseRecord:
+    bond_id: u256
+    version: str
+    docs_url: str
+    docs_sha256: str
+
+
 class SemVerBond(gl.Contract):
     bonds: TreeMap[u256, Bond]
+    records: TreeMap[str, ReleaseRecord]
     next_id: u256
     challenge_bonds: DynArray[u256]
     challengers: DynArray[Address]
@@ -101,13 +121,61 @@ class SemVerBond(gl.Contract):
         self.next_id = u256(int(bond_id) + 1)
         return bond_id
 
+    def _record_key(self, bond_id: u256, version: str) -> str:
+        return str(int(bond_id)) + "|" + version.strip()
+
+    @gl.public.write
+    def register_release(
+        self,
+        bond_id: u256,
+        version: str,
+        docs_url: str,
+        docs_sha256: str,
+    ) -> str:
+        """Provider-authenticated release record for the bonded API.
+
+        Only the bond's provider can register, records are immutable (a
+        version can be registered once), and challenges must match them.
+        """
+        if bond_id not in self.bonds:
+            raise gl.vm.UserError("bond not found")
+        bond = self.bonds[bond_id]
+        if bond.provider != gl.message.sender_address:
+            raise gl.vm.UserError("only the bond provider can register releases")
+        if bond.status != "OPEN":
+            raise gl.vm.UserError("bond is not open")
+        version = version.strip()
+        if len(version) == 0 or len(version) > 20:
+            raise gl.vm.UserError("version must be 1-20 characters")
+        if not (docs_url.startswith("https://") or docs_url.startswith("http://")):
+            raise gl.vm.UserError("docs url must start with http:// or https://")
+        digest = docs_sha256.strip().lower()
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise gl.vm.UserError("docs_sha256 must be 64 hex characters")
+        key = self._record_key(bond_id, version)
+        if key in self.records:
+            raise gl.vm.UserError("release already registered: records are immutable")
+        self.records[key] = ReleaseRecord(
+            bond_id=bond_id, version=version, docs_url=docs_url.strip(), docs_sha256=digest
+        )
+        return key
+
+    @gl.public.view
+    def get_release_record(self, bond_id: u256, version: str) -> str:
+        key = self._record_key(bond_id, version)
+        if key not in self.records:
+            raise gl.vm.UserError("no authenticated release record for this bond and version")
+        r = self.records[key]
+        return r.version + " | " + r.docs_url + " | sha256:" + r.docs_sha256
+
     @gl.public.write.payable
     def challenge(
         self,
         bond_id: u256,
+        old_version: str,
         old_docs_url: str,
-        new_docs_url: str,
         release: str,
+        new_docs_url: str,
         new_major: u256,
     ) -> str:
         stake = gl.message.value
@@ -125,6 +193,24 @@ class SemVerBond(gl.Contract):
                 raise gl.vm.UserError("docs urls must start with http:// or https://")
         if len(release.strip()) == 0 or len(release) > 20:
             raise gl.vm.UserError("release must be 1-20 characters")
+        # Authenticated binding, checked BEFORE classification: both
+        # snapshots and the target version must match release records the
+        # provider registered for this bonded API. Unrelated docs, an
+        # unregistered version, or a mismatched snapshot URL revert here:
+        # no classification, no slash, no payout.
+        old_key = self._record_key(bond_id, old_version)
+        new_key = self._record_key(bond_id, release)
+        if old_key not in self.records or new_key not in self.records:
+            raise gl.vm.UserError(
+                "unbound challenge: both versions need authenticated release records for this bond"
+            )
+        if self.records[old_key].docs_url != old_docs_url.strip():
+            raise gl.vm.UserError("unbound challenge: old snapshot does not match the registered record")
+        if self.records[new_key].docs_url != new_docs_url.strip():
+            raise gl.vm.UserError("unbound challenge: new snapshot does not match the registered record")
+        target_major = release.strip().split(".")[0]
+        if not target_major.isdigit() or int(target_major) != int(new_major):
+            raise gl.vm.UserError("unbound challenge: target version major does not match new_major")
 
         def classify() -> str:
             old_text = gl.nondet.web.render(old_docs_url, mode="text")[:6000]

@@ -2,6 +2,7 @@
 from genlayer import *
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import hashlib
 
 # SemVer Bond
 # -----------
@@ -28,6 +29,17 @@ from datetime import datetime, timezone
 # no slash, no payout, stake never leaves the challenger. This closes the
 # v1 hole where correctly-classified BREAKING docs from a different API could
 # slash a compliant provider's bond.
+#
+# Content-hash binding (v3, steward fix 2): a URL is only an address — the
+# document behind it can change after registration (the demo's own URLs are
+# branch-tracking raw.githubusercontent.com links, mutable on every push).
+# So before classification, classify() fetches the RAW bytes of both docs
+# (gl.nondet.web.get) and requires sha256(raw) to equal the registered
+# docs_sha256. Raw bytes determine the rendered text, so a matching hash
+# proves the judged document IS the registered document. Mismatch (or
+# unavailable/oversized docs) returns a HASH_MISMATCH / DOCS_UNAVAILABLE
+# token and the challenge reverts in the main body before any state change:
+# no slash, no payout, stake never leaves the challenger.
 #
 # The provider can only withdraw the remaining bond after the lock expires.
 # Other contracts/agents can read get_bond() before subscribing to an API:
@@ -213,6 +225,22 @@ class SemVerBond(gl.Contract):
             raise gl.vm.UserError("unbound challenge: target version major does not match new_major")
 
         def classify() -> str:
+            # Content-hash binding (v3): prove the fetched documents ARE the
+            # registered snapshots before any classification. Raw bytes
+            # determine the rendered text, so sha256(raw) == registered
+            # docs_sha256 proves the judged document is the registered one.
+            # Runs in leader and validators alike; any failure returns a
+            # binding token and the main body reverts before state changes.
+            for url, key in ((old_docs_url, old_key), (new_docs_url, new_key)):
+                raw = gl.nondet.web.get(
+                    url, headers={"User-Agent": "semver-bond-genlayer"}
+                )
+                if raw.status != 200 or not isinstance(raw.body, bytes):
+                    return "DOCS_UNAVAILABLE|registered docs unavailable"
+                if len(raw.body) > 65536:
+                    return "DOCS_UNAVAILABLE|registered docs oversized"
+                if hashlib.sha256(raw.body).hexdigest() != self.records[key].docs_sha256:
+                    return "HASH_MISMATCH|fetched docs do not match the registered sha256"
             old_text = gl.nondet.web.render(old_docs_url, mode="text")[:6000]
             new_text = gl.nondet.web.render(new_docs_url, mode="text")[:6000]
             prompt = f"""You are a strict API compatibility reviewer. Below are the OLD and NEW
@@ -256,6 +284,14 @@ Decide ONLY from the two documents. Reply with JSON only:
 
         outcome = gl.vm.run_nondet_unsafe(classify, validator)
         classification, _, reason = outcome.partition("|")
+
+        # Content-hash binding (v3): a failed binding reverts here, before
+        # any state change — no slash, no payout, stake never leaves the
+        # challenger.
+        if classification in ("HASH_MISMATCH", "DOCS_UNAVAILABLE"):
+            raise gl.vm.UserError(
+                "content hash binding: fetched docs do not match the registered record"
+            )
 
         challenger = gl.message.sender_address
         amount = int(bond.amount)

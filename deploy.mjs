@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createAccount, createClient, isSuccessful } from 'genlayer-js';
 import { studionet } from 'genlayer-js/chains';
 
-const key = readFileSync(process.env.HOME + '/.local/share/open-math/my-agent.key', 'utf8').trim();
+const key = readFileSync(process.env.HOME + '/workspace/genlayer-portal/agent_wallet_key', 'utf8').trim();
 const account = createAccount(key.startsWith('0x') ? key : '0x' + key);
 const client = createClient({ chain: studionet, account });
 console.log('deployer:', account.address);

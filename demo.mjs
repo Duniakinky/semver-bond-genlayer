@@ -12,7 +12,7 @@ if (!ADDRESS) throw new Error('set CONTRACT=0x...');
 const GEN = 10n ** 18n;
 const RAW = 'https://raw.githubusercontent.com/Duniakinky/semver-bond-genlayer/main/fixtures';
 
-const providerKey = readFileSync(process.env.HOME + '/.local/share/open-math/my-agent.key', 'utf8').trim();
+const providerKey = readFileSync(process.env.HOME + '/workspace/genlayer-portal/agent_wallet_key', 'utf8').trim();
 const provider = createAccount(providerKey.startsWith('0x') ? providerKey : '0x' + providerKey);
 const providerClient = createClient({ chain: studionet, account: provider });
 

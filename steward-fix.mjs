@@ -13,7 +13,7 @@ const RAW = 'https://raw.githubusercontent.com/Duniakinky/semver-bond-genlayer/m
 const RPC = 'https://studio.genlayer.com/api';
 const sha = f => createHash('sha256').update(readFileSync(new URL('./fixtures/' + f, import.meta.url))).digest('hex');
 
-const providerKey = readFileSync(process.env.HOME + '/.local/share/open-math/my-agent.key', 'utf8').trim();
+const providerKey = readFileSync(process.env.HOME + '/workspace/genlayer-portal/agent_wallet_key', 'utf8').trim();
 const provider = createAccount(providerKey.startsWith('0x') ? providerKey : '0x' + providerKey);
 const providerClient = createClient({ chain: studionet, account: provider });
 const challenger = createAccount(readFileSync(new URL('./.challenger.key', import.meta.url), 'utf8').trim());

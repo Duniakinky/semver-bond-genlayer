@@ -41,7 +41,42 @@ monitoring and not a changelog notifier.
 
 ## Live deployment (GenLayer Studio testnet, chain 61999)
 
-### v2 — authenticated release binding (current)
+### v3 — content-hash binding (current)
+
+- Contract: `0x436582CDBaeF2968899FA5cf7aE37d4ca2405317`
+- Explorer: https://explorer-studio.genlayer.com/address/0x436582CDBaeF2968899FA5cf7aE37d4ca2405317
+- Deploy: `0x9c2cfd97c6a3aeb2927673832cabc9a5fc9123d881f666233f9d47cc98994122` (deployed code verified byte-identical to `contracts/semver_bond.py`)
+
+v2 only string-matched the challenger URLs against the registered records:
+a URL is only an address, and the document behind it can change after
+registration (the demo URLs are branch-tracking `raw.githubusercontent.com`
+links, mutable on every push to `main`). A challenger could submit the
+matching versions and URLs while the URLs served different, unregistered
+content — a BREAKING verdict on that content would slash the bond and pay
+the challenger. v3 closes it: before classification, `challenge()` fetches
+the RAW bytes of both docs (`gl.nondet.web.get`) and requires
+`sha256(raw)` to equal the registered `docs_sha256`. Raw bytes determine
+the rendered text, so a matching hash proves the judged document IS the
+registered document. Mismatch / unavailable / oversized docs return a
+`HASH_MISMATCH` / `DOCS_UNAVAILABLE` token and the challenge reverts
+before any state change: no slash, no payout, stake never leaves the
+challenger. Registration (sha256 of raw fixture bytes) is unchanged.
+
+| Step | Result | Tx |
+|---|---|---|
+| Deploy v3 (code verified byte-identical on-chain) | FINALIZED, successful | `0x9c2cfd97c6a3aeb2927673832cabc9a5fc9123d881f666233f9d47cc98994122` |
+| Open 0.1 GEN InvoiceHub bond, major 2, 25% slash | bond #0 OPEN | `0x45ba73e808a35334ea42795ef6c29baab012051910e21b97aacdc535eb7c33b3` |
+| Register records 2.0.0 / 2.1.0 / 2.2.0 | immutable, provider-only | `0xbed36749bb79696ef5627695d405b68b9978ba883eae84a2e3cfaedc77e478fd`, `0x8c392a400bd5ba2edf72a0ed5b834f5d4c60cb0e71fa5bdb651854eb07dc489d`, `0x3006fedbf0726803be712eadbe36165fdd4bdb95832bae191cae433c15bef834` |
+| Unchanged content: bound additive 2.1.0 challenge | ADDITIVE, payout 0, bond 0.11 GEN — hash gate passes | `0xf397921887261780bc5217ad9e9253bad27c6666336d405650882e928b224f49` |
+| Attack: 2.1.0 fixture mutated on `main` (served sha changed, breaking-looking content) | reverted at fee estimation, bond intact 0.11 GEN, challenger balance unchanged — no slash, no payout | — (fee-estimation revert) |
+| Restored fixture, bound breaking 2.2.0 challenge | BREAKING, payout 0.0375 GEN, bond 0.0825 GEN | `0x68cd2053761d2ff778e34f9d8b17ad573083482873402d559622ff7370a26301` |
+
+Proof script: `prove-v3.mjs` (`MODE=setup|attack|breaking`, `CONTRACT_V3=0x...`).
+The mutation/restore of the 2.1.0 fixture is in git history (commits
+`8e807a3` and `715a632`) — the attack deliberately used the live mutable-URL
+property the steward flagged.
+
+### v2 — authenticated release binding (superseded)
 
 - Contract: `0xD8AbF772CF53DA7735941F8C448c7e3EDBF16eE0`
 - Explorer: https://explorer-studio.genlayer.com/address/0xD8AbF772CF53DA7735941F8C448c7e3EDBF16eE0
@@ -87,8 +122,8 @@ CONTRACT=0x... node demo.mjs    # full bond/challenge/settle demo
 ```
 
 `deploy.mjs`/`demo.mjs` read the deployer key from
-`~/.local/share/open-math/my-agent.key`; adjust the path to your own key file.
-Never commit a key.
+`~/workspace/genlayer-portal/agent_wallet_key`; adjust the path to your own
+key file. Never commit a key.
 
 ## Files
 
@@ -97,5 +132,7 @@ Never commit a key.
   (v1.2.0 baseline, v1.3.0 additive, v1.4.0 breaking)
 - `index.html` — static dashboard that reads the contract live via Studio RPC
 - `deploy.mjs`, `demo.mjs` — deploy + end-to-end demo scripts
+- `prove-v3.mjs` — v3 live proof (setup / attack / breaking modes)
+- `steward-fix.mjs` — v2 live proof (authenticated release binding)
 
 Built with Muse Spark / Muse as AI assistant.

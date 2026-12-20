@@ -12,8 +12,10 @@ Query parameters:
 Response 200 JSON:
 - `invoice_id` (string)
 - `total_cents` (int): invoice total in cents.
-- `currency` (string)
+- `currency_code` (string, renamed in 2.1.0): was `currency`. Existing clients break.
 - `due_date` (string, new in 2.1.0): optional due date. Existing fields unchanged.
 
 Example:
-{"invoice_id": "inv_123", "total_cents": 4999, "currency": "USD", "due_date": "2026-12-31"}
+{"invoice_id": "inv_123", "total_cents": 4999, "currency_code": "USD", "due_date": "2026-12-31"}
+
+<!-- PROOF-ONLY MUTATION 2026-12-20: this content was never registered. v3 must revert any challenge that judges it. -->
